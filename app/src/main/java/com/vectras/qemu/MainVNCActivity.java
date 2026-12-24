@@ -812,14 +812,26 @@ public class MainVNCActivity extends VncCanvasActivity {
         if (event.getAction() == KeyEvent.ACTION_MULTIPLE && event.getKeyCode() == KeyEvent.KEYCODE_UNKNOWN) {
             vncCanvas.sendText(event.getCharacters());
             return true;
-        } else {
-            try {
-                return super.dispatchKeyEvent(event);
-            } catch (Exception e) {
-                return true;
-            }
         }
 
+        // Route physical controller buttons and D-pad directly to VNC. This avoids
+        // the normal touchpad/panning handlers consuming controller navigation keys.
+        boolean controllerEvent = event.isFromSource(InputDevice.SOURCE_GAMEPAD)
+                || event.isFromSource(InputDevice.SOURCE_DPAD)
+                || (event.getKeyCode() >= KeyEvent.KEYCODE_BUTTON_A
+                    && event.getKeyCode() <= KeyEvent.KEYCODE_BUTTON_MODE);
+        if (controllerEvent && vncCanvas != null
+                && (event.getAction() == KeyEvent.ACTION_DOWN || event.getAction() == KeyEvent.ACTION_UP)
+                && vncCanvas.processLocalKeyEvent(event.getKeyCode(), event)) {
+            onKeyChanged(event.getKeyCode(), event.getAction() == KeyEvent.ACTION_DOWN, -1);
+            return true;
+        }
+
+        try {
+            return super.dispatchKeyEvent(event);
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     public void onStart() {
