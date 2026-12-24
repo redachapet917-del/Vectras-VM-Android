@@ -160,8 +160,8 @@ public class VncCanvas extends AppCompatImageView {
 
         // Right stick moves the remote mouse cursor in framebuffer coordinates.
         if (Math.abs(rightX) > deadZone || Math.abs(rightY) > deadZone) {
-            int speedX = Math.max(1, rfb == null ? 1 : rfb.framebufferWidth / 55);
-            int speedY = Math.max(1, rfb == null ? 1 : rfb.framebufferHeight / 55);
+            int speedX = Math.max(1, rfb == null ? 1 : rfb.framebufferWidth / 220);
+            int speedY = Math.max(1, rfb == null ? 1 : rfb.framebufferHeight / 220);
             int nextX = mouseX + Math.round(rightX * speedX);
             int nextY = mouseY + Math.round(rightY * speedY);
             processPointerEvent(nextX, nextY, MotionEvent.ACTION_MOVE, event.getMetaState(),
@@ -209,6 +209,10 @@ public class VncCanvas extends AppCompatImageView {
 
         setOnGenericMotionListener(new VNCGenericMotionListener_API12());
         setOnTouchListener(new VNCOnTouchListener());
+        // Joystick motion events are delivered to the focused view.
+        setFocusable(true);
+        setFocusableInTouchMode(true);
+        requestFocus();
 
 		// Startup the RFB thread with a nifty progess dialog
 		final ProgressDialog pd = new ProgressDialog(getContext(), R.style.MainDialogTheme);
@@ -1183,6 +1187,18 @@ public class VncCanvas extends AppCompatImageView {
 			// Log.v("Key Pressed", keyCode + ", metaState = " + metaState);
 
 			switch (keyCode) {
+			case KeyEvent.KEYCODE_W:
+				key = 0x0077;
+				break;
+			case KeyEvent.KEYCODE_A:
+				key = 0x0061;
+				break;
+			case KeyEvent.KEYCODE_S:
+				key = 0x0073;
+				break;
+			case KeyEvent.KEYCODE_D:
+				key = 0x0064;
+				break;
 			// Standard Android gamepad face/shoulder buttons.
 			case KeyEvent.KEYCODE_BUTTON_A:
 				key = 0x0020; // Space
