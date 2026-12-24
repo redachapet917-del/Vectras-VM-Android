@@ -121,6 +121,55 @@ public class VncCanvas extends AppCompatImageView {
 	int absoluteXPosition = 0, absoluteYPosition = 0;
     public boolean mouseDown;
 
+    // State for translating an Android gamepad's left stick into held keyboard keys.
+    private boolean gamepadUp, gamepadDown, gamepadLeft, gamepadRight;
+
+    private void updateGamepadKey(int keyCode, boolean pressed, boolean wasPressed) {
+        if (pressed == wasPressed) return;
+        long now = System.currentTimeMillis();
+        KeyEvent keyEvent = new KeyEvent(now, now,
+                pressed ? KeyEvent.ACTION_DOWN : KeyEvent.ACTION_UP, keyCode, 0);
+        processLocalKeyEvent(keyCode, keyEvent);
+    }
+
+    private boolean processGamepadMotionEvent(MotionEvent event) {
+        if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK)
+                && !event.isFromSource(InputDevice.SOURCE_GAMEPAD)) return false;
+
+        float leftX = event.getAxisValue(MotionEvent.AXIS_X);
+        float leftY = event.getAxisValue(MotionEvent.AXIS_Y);
+        float rightX = event.getAxisValue(MotionEvent.AXIS_Z);
+        float rightY = event.getAxisValue(MotionEvent.AXIS_RZ);
+        // Some controllers expose the right stick on RX/RY instead of Z/RZ.
+        if (rightX == 0f) rightX = event.getAxisValue(MotionEvent.AXIS_RX);
+        if (rightY == 0f) rightY = event.getAxisValue(MotionEvent.AXIS_RY);
+
+        final float deadZone = 0.22f;
+        boolean up = leftY < -deadZone;
+        boolean down = leftY > deadZone;
+        boolean left = leftX < -deadZone;
+        boolean right = leftX > deadZone;
+        updateGamepadKey(KeyEvent.KEYCODE_W, up, gamepadUp);
+        updateGamepadKey(KeyEvent.KEYCODE_S, down, gamepadDown);
+        updateGamepadKey(KeyEvent.KEYCODE_A, left, gamepadLeft);
+        updateGamepadKey(KeyEvent.KEYCODE_D, right, gamepadRight);
+        gamepadUp = up;
+        gamepadDown = down;
+        gamepadLeft = left;
+        gamepadRight = right;
+
+        // Right stick moves the remote mouse cursor in framebuffer coordinates.
+        if (Math.abs(rightX) > deadZone || Math.abs(rightY) > deadZone) {
+            int speedX = Math.max(1, rfb == null ? 1 : rfb.framebufferWidth / 55);
+            int speedY = Math.max(1, rfb == null ? 1 : rfb.framebufferHeight / 55);
+            int nextX = mouseX + Math.round(rightX * speedX);
+            int nextY = mouseY + Math.round(rightY * speedY);
+            processPointerEvent(nextX, nextY, MotionEvent.ACTION_MOVE, event.getMetaState(),
+                    false, false, false, false);
+        }
+        return true;
+    }
+
     /**
 	 * Constructor used by the inflation apparatus
 	 * 
@@ -1134,6 +1183,31 @@ public class VncCanvas extends AppCompatImageView {
 			// Log.v("Key Pressed", keyCode + ", metaState = " + metaState);
 
 			switch (keyCode) {
+			// Standard Android gamepad face/shoulder buttons.
+			case KeyEvent.KEYCODE_BUTTON_A:
+				key = 0x0020; // Space
+				break;
+			case KeyEvent.KEYCODE_BUTTON_B:
+				key = 0xff1b; // Escape
+				break;
+			case KeyEvent.KEYCODE_BUTTON_X:
+				key = 0x0065; // E
+				break;
+			case KeyEvent.KEYCODE_BUTTON_Y:
+				key = 0x0071; // Q
+				break;
+			case KeyEvent.KEYCODE_BUTTON_L1:
+				key = 0xffe1; // Left Shift
+				break;
+			case KeyEvent.KEYCODE_BUTTON_R1:
+				key = 0xffe3; // Left Control
+				break;
+			case KeyEvent.KEYCODE_BUTTON_START:
+				key = 0xff0d; // Enter
+				break;
+			case KeyEvent.KEYCODE_BUTTON_SELECT:
+				key = 0xff1b; // Escape
+				break;
 			case KeyEvent.KEYCODE_BACK:
 				// key = 0xff1b;
 				return false;
@@ -2223,9 +2297,12 @@ public class VncCanvas extends AppCompatImageView {
             float x, y;
             int action;
 
+            if (event.isFromSource(InputDevice.SOURCE_JOYSTICK)
+                    || event.isFromSource(InputDevice.SOURCE_GAMEPAD)) {
+                return processGamepadMotionEvent(event);
+            }
+
             switch (event.getSource()) {
-                case InputDevice.SOURCE_JOYSTICK:
-                case InputDevice.SOURCE_GAMEPAD:
                 case InputDevice.SOURCE_DPAD:
                     return true;
                 case InputDevice.SOURCE_MOUSE:
